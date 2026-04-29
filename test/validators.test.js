@@ -980,6 +980,142 @@ describe('Validators', () => {
     });
   });
 
+  it('should validate IDN + port + path combinations consistently', () => {
+    test({
+      validator: 'isURL',
+      valid: [
+        'http://例子.com/',
+        'http://例子.com:8080/',
+        'http://例子.com/path',
+        'http://例子.com:8080/path',
+        'http://例子.com:8080/path?query=value',
+        'http://例子.com:8080/path#section',
+        'http://例子.com:8080/path?query=value#section',
+        'http://xn--fsqu00a.com/',
+        'http://xn--fsqu00a.com:8080/',
+        'http://xn--fsqu00a.com/path',
+        'http://xn--fsqu00a.com:8080/path',
+        'http://xn--fsqu00a.com:8080/path?query=value',
+        'http://xn--fsqu00a.com:8080/path#section',
+        'http://xn--fsqu00a.com:8080/path?query=value#section',
+      ],
+      invalid: [],
+    });
+
+    test({
+      validator: 'isURL',
+      args: [{
+        host_whitelist: ['例子.com'],
+      }],
+      valid: [
+        'http://例子.com/',
+        'http://例子.com:8080/',
+        'http://例子.com/path',
+        'http://例子.com:8080/path',
+        'http://例子.com:8080/path?query=value',
+        'http://例子.com:8080/path#section',
+        'http://例子.com:8080/path?query=value#section',
+        'http://xn--fsqu00a.com/',
+        'http://xn--fsqu00a.com:8080/',
+        'http://xn--fsqu00a.com/path',
+        'http://xn--fsqu00a.com:8080/path',
+        'http://xn--fsqu00a.com:8080/path?query=value',
+        'http://xn--fsqu00a.com:8080/path#section',
+        'http://xn--fsqu00a.com:8080/path?query=value#section',
+      ],
+      invalid: [
+        'http://other.com/',
+        'http://other.com:8080/path',
+      ],
+    });
+
+    test({
+      validator: 'isURL',
+      args: [{
+        host_blacklist: ['例子.com'],
+      }],
+      valid: [
+        'http://other.com/',
+        'http://other.com:8080/path',
+      ],
+      invalid: [
+        'http://例子.com/',
+        'http://例子.com:8080/',
+        'http://例子.com/path',
+        'http://例子.com:8080/path',
+        'http://例子.com:8080/path?query=value',
+        'http://例子.com:8080/path#section',
+        'http://例子.com:8080/path?query=value#section',
+        'http://xn--fsqu00a.com/',
+        'http://xn--fsqu00a.com:8080/',
+        'http://xn--fsqu00a.com/path',
+        'http://xn--fsqu00a.com:8080/path',
+        'http://xn--fsqu00a.com:8080/path?query=value',
+        'http://xn--fsqu00a.com:8080/path#section',
+        'http://xn--fsqu00a.com:8080/path?query=value#section',
+      ],
+    });
+  });
+
+  it('should validate normal URLs with query and hash consistently', () => {
+    test({
+      validator: 'isURL',
+      valid: [
+        'http://example.com/',
+        'https://example.com/',
+        'ftp://example.com/',
+        'http://example.com/path/to/page',
+        'http://example.com?query=value',
+        'http://example.com/path?query=value',
+        'http://example.com#section',
+        'http://example.com/path#section',
+        'http://example.com?query=value#section',
+        'http://example.com/path?query=value#section',
+        'http://example.com:8080/',
+        'http://example.com:8080/path',
+        'http://example.com:8080/path?query=value',
+        'http://example.com:8080/path#section',
+        'http://example.com:8080/path?query=value#section',
+        'http://127.0.0.1/',
+        'http://127.0.0.1:8080/',
+        'http://127.0.0.1:8080/path?query=value#section',
+        'http://[::1]/',
+        'http://[::1]:8080/',
+        'http://[::1]:8080/path?query=value#section',
+      ],
+      invalid: [],
+    });
+  });
+
+  it('should reject URLs with control characters', () => {
+    test({
+      validator: 'isURL',
+      valid: [],
+      invalid: [
+        'http://example.com/path\x00with',
+        'http://example.com/path\x01with',
+        'http://example.com/path\x08with',
+        'http://example.com/path\x0fwith',
+        'http://example.com/path\x10with',
+        'http://example.com/path\x1fwith',
+        'http://example.com/path\x7fwith',
+        'http://example.com\x00/path',
+        'http://example.com\x1f/path',
+        'http://example.com\x7f/path',
+        'http://example.com/path with spaces',
+        'http://example.com/path\twith\ttabs',
+        'http://example.com/path\nwith\nnewlines',
+        'http://example.com/path\rwith\rcarriage',
+        'http://example.com/path\fwith\fformfeed',
+        'http://example.com/path\vwith\vvertical',
+        ' http://example.com/',
+        'http://example.com/ ',
+        'http:// example.com/',
+        'http://example .com/',
+      ],
+    });
+  });
+
   it('GHSA-9965-vmph-33xx vulnerability - protocol delimiter parsing difference', () => {
     const DOMAIN_WHITELIST = ['example.com'];
 
