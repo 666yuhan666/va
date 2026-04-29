@@ -34,7 +34,6 @@ max_allowed_length - if set, isURL will not allow URLs longer than the specified
 
 */
 
-
 const default_url_options = {
   protocols: ['http', 'https', 'ftp'],
   require_tld: true,
@@ -53,29 +52,55 @@ const default_url_options = {
 
 const wrapped_ipv6 = /^\[([^\]]+)\](?::([0-9]+))?$/;
 
-export default function isURL(url, options) {
-  assertString(url);
-  if (!url || /[\s<>]/.test(url)) {
-    return false;
+function containsInvalidChars(url) {
+  if (/\s/.test(url)) {
+    return true;
   }
-  if (url.indexOf('mailto:') === 0) {
-    return false;
+  if (/[<>]/.test(url)) {
+    return true;
   }
-  options = merge(options, default_url_options);
+  for (let i = 0; i < url.length; i++) {
+    const charCode = url.charCodeAt(i);
+    if (charCode <= 31 || charCode === 127) {
+      return true;
+    }
+  }
+  return false;
+}
 
-  if (options.validate_length && url.length > options.max_allowed_length) {
+function isValidPort(portStr) {
+  if (!portStr || portStr.length === 0) {
     return false;
   }
-
-  if (!options.allow_fragments && includes(url, '#')) {
+  if (!/^[0-9]+$/.test(portStr)) {
     return false;
   }
+  const port = parseInt(portStr, 10);
+  return port > 0 && port <= 65535;
+}
 
-  if (!options.allow_query_components && (includes(url, '?') || includes(url, '&'))) {
+function validateUserinfo(userinfo) {
+  if (userinfo === null || userinfo === undefined) {
+    return true;
+  }
+  if (userinfo === '') {
     return false;
   }
+  const colonCount = (userinfo.match(/:/g) || []).length;
+  if (colonCount > 1) {
+    return false;
+  }
+  if (colonCount === 1) {
+    const parts = userinfo.split(':');
+    if (parts[0] === '' && parts[1] === '') {
+      return false;
+    }
+  }
+  return true;
+}
 
-  let protocol, auth, host, hostname, port, port_str, split, ipv6;
+function parseURLAndValidate(url, options) {
+  let protocol, auth, host, hostname, port_str, split, ipv6;
 
   split = url.split('#');
   url = split.shift();
@@ -83,10 +108,6 @@ export default function isURL(url, options) {
   split = url.split('?');
   url = split.shift();
 
-  // Replaced the 'split("://")' logic with a regex to match the protocol.
-  // This correctly identifies schemes like `javascript:` which don't use `//`.
-  // However, we need to be careful not to confuse authentication credentials (user:password@host)
-  // with protocols. A colon before an @ symbol might be part of auth, not a protocol separator.
   const protocol_match = url.match(/^([a-z][a-z0-9+\-.]*):/i);
   let had_explicit_protocol = false;
 
@@ -95,11 +116,9 @@ export default function isURL(url, options) {
     protocol = potential_protocol.toLowerCase();
 
     if (options.require_valid_protocol && options.protocols.indexOf(protocol) === -1) {
-      // The identified protocol is not in the allowed list.
       return false;
     }
 
-    // Remove the protocol from the URL string.
     return url.substring(protocol_match[0].length);
   };
 
@@ -107,11 +126,6 @@ export default function isURL(url, options) {
     const potential_protocol = protocol_match[1];
     const after_colon = url.substring(protocol_match[0].length);
 
-    // Check if what follows looks like authentication credentials (user:password@host)
-    // rather than a protocol. This happens when:
-    // 1. There's no `//` after the colon (protocols like `http://` have this)
-    // 2. There's an `@` symbol before any `/`
-    // 3. The part before `@` contains only valid auth characters (alphanumeric, -, _, ., %, :)
     const starts_with_slashes = after_colon.slice(0, 2) === '//';
 
     if (!starts_with_slashes) {
@@ -125,22 +139,13 @@ export default function isURL(url, options) {
         const before_at = before_slash.substring(0, at_position);
         const valid_auth_regex = /^[a-zA-Z0-9\-_.%:]*$/;
         const is_valid_auth = valid_auth_regex.test(before_at);
-
-        // Check if this contains URL-encoded content that could be malicious
-        // For example: javascript:%61%6c%65%72%74%28%31%29@example.com
-        // The encoded part decodes to: alert(1)
         const has_encoded_content = /%[0-9a-fA-F]{2}/.test(before_at);
 
         if (is_valid_auth && !has_encoded_content) {
-          // This looks like authentication (e.g., user:password@host), not a protocol
           if (options.require_protocol) {
             return false;
           }
-
-          // Don't consume the colon; let the auth parsing handle it later
         } else {
-          // This looks like a malicious protocol (e.g., javascript:alert();@host)
-          // or URL-encoded protocol handler (e.g., javascript:%61%6c%65%72%74%28%31%29@host)
           url = cleanUpProtocol(potential_protocol);
 
           if (url === false) {
@@ -148,19 +153,13 @@ export default function isURL(url, options) {
           }
         }
       } else {
-        // No @ symbol found. Check if this could be a port number instead of a protocol.
-        // If what's after the colon is numeric (or starts with a digit and contains only
-        // valid port characters until a path separator), it's likely hostname:port, not a protocol.
         const looks_like_port = /^[0-9]/.test(after_colon);
 
         if (looks_like_port) {
-          // This looks like hostname:port, not a protocol
           if (options.require_protocol) {
             return false;
           }
-          // Don't consume anything; let it be parsed as hostname:port
         } else {
-          // This is definitely a protocol
           url = cleanUpProtocol(potential_protocol);
 
           if (url === false) {
@@ -169,7 +168,6 @@ export default function isURL(url, options) {
         }
       }
     } else {
-      // Starts with '//', this is definitely a protocol like http://
       url = cleanUpProtocol(potential_protocol);
 
       if (url === false) {
@@ -180,9 +178,6 @@ export default function isURL(url, options) {
     return false;
   }
 
-  // Handle leading '//' only as protocol-relative when there was NO explicit protocol.
-  // If there was an explicit protocol, '//' is the normal separator
-  // and should be stripped unconditionally.
   if (url.slice(0, 2) === '//') {
     if (!had_explicit_protocol && !options.allow_protocol_relative_urls) {
       return false;
@@ -211,11 +206,7 @@ export default function isURL(url, options) {
       return false;
     }
     auth = split.shift();
-    if (auth.indexOf(':') >= 0 && auth.split(':').length > 2) {
-      return false;
-    }
-    const [user, password] = auth.split(':');
-    if (user === '' && password === '') {
+    if (!validateUserinfo(auth)) {
       return false;
     }
   }
@@ -229,16 +220,24 @@ export default function isURL(url, options) {
     ipv6 = ipv6_match[1];
     port_str = ipv6_match[2] || null;
   } else {
-    split = hostname.split(':');
-    host = split.shift();
-    if (split.length) {
-      port_str = split.join(':');
+    const last_colon_index = hostname.lastIndexOf(':');
+    const bracket_index = hostname.indexOf('[');
+
+    if (last_colon_index !== -1 && bracket_index === -1) {
+      const potential_port = hostname.substring(last_colon_index + 1);
+      if (potential_port.length === 0 || /^[0-9]*$/.test(potential_port)) {
+        port_str = potential_port.length === 0 ? null : potential_port;
+        host = hostname.substring(0, last_colon_index);
+      } else {
+        host = hostname;
+      }
+    } else {
+      host = hostname;
     }
   }
 
   if (port_str !== null && port_str.length > 0) {
-    port = parseInt(port_str, 10);
-    if (!/^[0-9]+$/.test(port_str) || port <= 0 || port > 65535) {
+    if (!isValidPort(port_str)) {
       return false;
     }
   } else if (options.require_port) {
@@ -264,4 +263,29 @@ export default function isURL(url, options) {
   }
 
   return true;
+}
+
+export default function isURL(url, options) {
+  assertString(url);
+  if (!url || containsInvalidChars(url)) {
+    return false;
+  }
+  if (url.indexOf('mailto:') === 0) {
+    return false;
+  }
+  options = merge(options, default_url_options);
+
+  if (options.validate_length && url.length > options.max_allowed_length) {
+    return false;
+  }
+
+  if (!options.allow_fragments && includes(url, '#')) {
+    return false;
+  }
+
+  if (!options.allow_query_components && (includes(url, '?') || includes(url, '&'))) {
+    return false;
+  }
+
+  return parseURLAndValidate(url, options);
 }
