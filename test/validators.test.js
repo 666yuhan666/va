@@ -918,6 +918,68 @@ describe('Validators', () => {
     });
   });
 
+  it('should validate IDN and punycode URLs consistently with host_whitelist', () => {
+    test({
+      validator: 'isURL',
+      args: [{
+        host_whitelist: ['例子.com'],
+      }],
+      valid: [
+        'http://例子.com/',
+        'http://xn--fsqu00a.com/',
+      ],
+      invalid: [
+        'http://other.com/',
+        'http://xn--other.com/',
+      ],
+    });
+
+    test({
+      validator: 'isURL',
+      args: [{
+        host_whitelist: ['xn--fsqu00a.com'],
+      }],
+      valid: [
+        'http://例子.com/',
+        'http://xn--fsqu00a.com/',
+      ],
+      invalid: [
+        'http://other.com/',
+      ],
+    });
+  });
+
+  it('should validate IDN and punycode URLs consistently with host_blacklist', () => {
+    test({
+      validator: 'isURL',
+      args: [{
+        host_blacklist: ['例子.com'],
+      }],
+      valid: [
+        'http://other.com/',
+        'http://xn--other.com/',
+      ],
+      invalid: [
+        'http://例子.com/',
+        'http://xn--fsqu00a.com/',
+      ],
+    });
+
+    test({
+      validator: 'isURL',
+      args: [{
+        host_blacklist: ['xn--fsqu00a.com'],
+      }],
+      valid: [
+        'http://other.com/',
+      ],
+      invalid: [
+        'http://例子.com/',
+        'http://xn--fsqu00a.com/',
+      ],
+    });
+  });
+
   it('GHSA-9965-vmph-33xx vulnerability - protocol delimiter parsing difference', () => {
     const DOMAIN_WHITELIST = ['example.com'];
 

@@ -1,5 +1,4 @@
 import assertString from './util/assertString';
-import checkHost from './util/checkHost';
 import includes from './util/includesString';
 
 import isFQDN from './isFQDN';
@@ -97,6 +96,61 @@ function validateUserinfo(userinfo) {
     }
   }
   return true;
+}
+
+function isRegExp(obj) {
+  return Object.prototype.toString.call(obj) === '[object RegExp]';
+}
+
+function domainToASCII(domain) {
+  try {
+    return new URL(`http://${domain}`).hostname;
+  } catch (e) {
+    return domain;
+  }
+}
+
+function getHostVariants(host) {
+  const variants = new Set([host]);
+
+  try {
+    const ascii = domainToASCII(host);
+    if (ascii !== host && ascii) {
+      variants.add(ascii);
+    }
+  } catch (e) { /* ignore */ }
+
+  return Array.from(variants);
+}
+
+function checkHostWithIDN(host, matches) {
+  const hostVariants = getHostVariants(host);
+
+  for (let i = 0; i < matches.length; i++) {
+    const match = matches[i];
+
+    if (isRegExp(match)) {
+      for (let hv = 0; hv < hostVariants.length; hv++) {
+        if (match.test(hostVariants[hv])) {
+          return true;
+        }
+      }
+    } else {
+      const matchVariants = getHostVariants(match);
+
+      for (let hv = 0; hv < hostVariants.length; hv++) {
+        const hostVariant = hostVariants[hv];
+
+        for (let mv = 0; mv < matchVariants.length; mv++) {
+          if (hostVariant === matchVariants[mv]) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+
+  return false;
 }
 
 function parseURLAndValidate(url, options) {
@@ -245,7 +299,8 @@ function parseURLAndValidate(url, options) {
   }
 
   if (options.host_whitelist) {
-    return checkHost(host, options.host_whitelist);
+    const hostForCheck = host || ipv6;
+    return checkHostWithIDN(hostForCheck, options.host_whitelist);
   }
 
   if (host === '' && !options.require_host) {
@@ -258,8 +313,10 @@ function parseURLAndValidate(url, options) {
 
   host = host || ipv6;
 
-  if (options.host_blacklist && checkHost(host, options.host_blacklist)) {
-    return false;
+  if (options.host_blacklist) {
+    if (checkHostWithIDN(host, options.host_blacklist)) {
+      return false;
+    }
   }
 
   return true;
