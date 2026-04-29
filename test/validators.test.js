@@ -918,6 +918,204 @@ describe('Validators', () => {
     });
   });
 
+  it('should validate IDN and punycode URLs consistently with host_whitelist', () => {
+    test({
+      validator: 'isURL',
+      args: [{
+        host_whitelist: ['例子.com'],
+      }],
+      valid: [
+        'http://例子.com/',
+        'http://xn--fsqu00a.com/',
+      ],
+      invalid: [
+        'http://other.com/',
+        'http://xn--other.com/',
+      ],
+    });
+
+    test({
+      validator: 'isURL',
+      args: [{
+        host_whitelist: ['xn--fsqu00a.com'],
+      }],
+      valid: [
+        'http://例子.com/',
+        'http://xn--fsqu00a.com/',
+      ],
+      invalid: [
+        'http://other.com/',
+      ],
+    });
+  });
+
+  it('should validate IDN and punycode URLs consistently with host_blacklist', () => {
+    test({
+      validator: 'isURL',
+      args: [{
+        host_blacklist: ['例子.com'],
+      }],
+      valid: [
+        'http://other.com/',
+        'http://xn--other.com/',
+      ],
+      invalid: [
+        'http://例子.com/',
+        'http://xn--fsqu00a.com/',
+      ],
+    });
+
+    test({
+      validator: 'isURL',
+      args: [{
+        host_blacklist: ['xn--fsqu00a.com'],
+      }],
+      valid: [
+        'http://other.com/',
+      ],
+      invalid: [
+        'http://例子.com/',
+        'http://xn--fsqu00a.com/',
+      ],
+    });
+  });
+
+  it('should validate IDN + port + path combinations consistently', () => {
+    test({
+      validator: 'isURL',
+      valid: [
+        'http://例子.com/',
+        'http://例子.com:8080/',
+        'http://例子.com/path',
+        'http://例子.com:8080/path',
+        'http://例子.com:8080/path?query=value',
+        'http://例子.com:8080/path#section',
+        'http://例子.com:8080/path?query=value#section',
+        'http://xn--fsqu00a.com/',
+        'http://xn--fsqu00a.com:8080/',
+        'http://xn--fsqu00a.com/path',
+        'http://xn--fsqu00a.com:8080/path',
+        'http://xn--fsqu00a.com:8080/path?query=value',
+        'http://xn--fsqu00a.com:8080/path#section',
+        'http://xn--fsqu00a.com:8080/path?query=value#section',
+      ],
+      invalid: [],
+    });
+
+    test({
+      validator: 'isURL',
+      args: [{
+        host_whitelist: ['例子.com'],
+      }],
+      valid: [
+        'http://例子.com/',
+        'http://例子.com:8080/',
+        'http://例子.com/path',
+        'http://例子.com:8080/path',
+        'http://例子.com:8080/path?query=value',
+        'http://例子.com:8080/path#section',
+        'http://例子.com:8080/path?query=value#section',
+        'http://xn--fsqu00a.com/',
+        'http://xn--fsqu00a.com:8080/',
+        'http://xn--fsqu00a.com/path',
+        'http://xn--fsqu00a.com:8080/path',
+        'http://xn--fsqu00a.com:8080/path?query=value',
+        'http://xn--fsqu00a.com:8080/path#section',
+        'http://xn--fsqu00a.com:8080/path?query=value#section',
+      ],
+      invalid: [
+        'http://other.com/',
+        'http://other.com:8080/path',
+      ],
+    });
+
+    test({
+      validator: 'isURL',
+      args: [{
+        host_blacklist: ['例子.com'],
+      }],
+      valid: [
+        'http://other.com/',
+        'http://other.com:8080/path',
+      ],
+      invalid: [
+        'http://例子.com/',
+        'http://例子.com:8080/',
+        'http://例子.com/path',
+        'http://例子.com:8080/path',
+        'http://例子.com:8080/path?query=value',
+        'http://例子.com:8080/path#section',
+        'http://例子.com:8080/path?query=value#section',
+        'http://xn--fsqu00a.com/',
+        'http://xn--fsqu00a.com:8080/',
+        'http://xn--fsqu00a.com/path',
+        'http://xn--fsqu00a.com:8080/path',
+        'http://xn--fsqu00a.com:8080/path?query=value',
+        'http://xn--fsqu00a.com:8080/path#section',
+        'http://xn--fsqu00a.com:8080/path?query=value#section',
+      ],
+    });
+  });
+
+  it('should validate normal URLs with query and hash consistently', () => {
+    test({
+      validator: 'isURL',
+      valid: [
+        'http://example.com/',
+        'https://example.com/',
+        'ftp://example.com/',
+        'http://example.com/path/to/page',
+        'http://example.com?query=value',
+        'http://example.com/path?query=value',
+        'http://example.com#section',
+        'http://example.com/path#section',
+        'http://example.com?query=value#section',
+        'http://example.com/path?query=value#section',
+        'http://example.com:8080/',
+        'http://example.com:8080/path',
+        'http://example.com:8080/path?query=value',
+        'http://example.com:8080/path#section',
+        'http://example.com:8080/path?query=value#section',
+        'http://127.0.0.1/',
+        'http://127.0.0.1:8080/',
+        'http://127.0.0.1:8080/path?query=value#section',
+        'http://[::1]/',
+        'http://[::1]:8080/',
+        'http://[::1]:8080/path?query=value#section',
+      ],
+      invalid: [],
+    });
+  });
+
+  it('should reject URLs with control characters', () => {
+    test({
+      validator: 'isURL',
+      valid: [],
+      invalid: [
+        'http://example.com/path\x00with',
+        'http://example.com/path\x01with',
+        'http://example.com/path\x08with',
+        'http://example.com/path\x0fwith',
+        'http://example.com/path\x10with',
+        'http://example.com/path\x1fwith',
+        'http://example.com/path\x7fwith',
+        'http://example.com\x00/path',
+        'http://example.com\x1f/path',
+        'http://example.com\x7f/path',
+        'http://example.com/path with spaces',
+        'http://example.com/path\twith\ttabs',
+        'http://example.com/path\nwith\nnewlines',
+        'http://example.com/path\rwith\rcarriage',
+        'http://example.com/path\fwith\fformfeed',
+        'http://example.com/path\vwith\vvertical',
+        ' http://example.com/',
+        'http://example.com/ ',
+        'http:// example.com/',
+        'http://example .com/',
+      ],
+    });
+  });
+
   it('GHSA-9965-vmph-33xx vulnerability - protocol delimiter parsing difference', () => {
     const DOMAIN_WHITELIST = ['example.com'];
 
@@ -1014,6 +1212,121 @@ describe('Validators', () => {
         'http://10.0.0.0/',
         'http://189.123.14.13/',
         'http://duckduckgo.com/?q=%2F',
+      ],
+    });
+  });
+
+  it('should validate URLs with consistent handling of host, port, path, query, hash combinations', () => {
+    test({
+      validator: 'isURL',
+      valid: [
+        'http://example.com:8080/path',
+        'http://example.com:8080/path?query=value',
+        'http://example.com:8080/path#hash',
+        'http://example.com:8080/path?query=value#hash',
+        'http://example.com:8080?query=value',
+        'http://example.com:8080#hash',
+        'http://example.com:8080?query=value#hash',
+        'http://user:pass@example.com:8080/path?query=value#hash',
+        'http://127.0.0.1:8080/path?query=value#hash',
+        'http://[::1]:8080/path?query=value#hash',
+        'http://example.com/path?query=value#hash',
+        'http://example.com?query=value#hash',
+        'http://example.com#hash',
+      ],
+      invalid: [
+        'http://example.com:abc/path',
+        'http://example.com:65536/path',
+        'http://example.com:0/path',
+        'http://example.com:-1/path',
+      ],
+    });
+  });
+
+  it('should validate URLs with control characters as invalid', () => {
+    test({
+      validator: 'isURL',
+      valid: [],
+      invalid: [
+        'http://example.com\x00/path',
+        'http://example.com\x01/path',
+        'http://example.com\x08/path',
+        'http://example.com\x0f/path',
+        'http://example.com\x10/path',
+        'http://example.com\x1f/path',
+        'http://example.com\x7f/path',
+        'http://example.com\x00',
+        'http://example.com\x1f',
+        'http://example.com\x7f',
+        'http://exa\x00mple.com',
+        'http://exa\x1fmple.com',
+        'http://exa\x7fmple.com',
+      ],
+    });
+  });
+
+  it('should validate URLs with whitespace characters as invalid', () => {
+    test({
+      validator: 'isURL',
+      valid: [],
+      invalid: [
+        'http://example.com/path with spaces',
+        'http://example.com/path\twith\ttabs',
+        'http://example.com/path\nwith\nnewlines',
+        'http://example.com/path\rwith\rcarriage',
+        'http://example.com/path\fwith\fformfeed',
+        'http://example.com/path\vwith\vvertical',
+        ' http://example.com',
+        'http://example.com ',
+        'http:// example.com',
+        'http://example .com',
+      ],
+    });
+  });
+
+  it('should validate IDN and punycode URLs with consistent results', () => {
+    test({
+      validator: 'isURL',
+      valid: [
+        'http://høyfjellet.no',
+        'http://xn--hygdeplassen-g8a.no',
+        'http://кулік.укр',
+        'http://xn--j1aac5a4g.xn--j1amh',
+        'http://例子.com',
+        'http://xn--fsqu00a.com',
+        'http://www.xn--froschgrn-x9a.net/',
+        'http://xn--froschgrn-x9a.com/',
+      ],
+      invalid: [
+        'http://xn--.com/',
+        'http://www.xn--.com/',
+      ],
+    });
+
+    test({
+      validator: 'isURL',
+      args: [{
+        require_tld: false,
+      }],
+      valid: [
+        'http://例子',
+        'http://xn--fsqu00a',
+      ],
+      invalid: [],
+    });
+  });
+
+  it('should validate URLs with angle brackets as invalid', () => {
+    test({
+      validator: 'isURL',
+      valid: [],
+      invalid: [
+        'http://example.com/<script>',
+        'http://example.com/>',
+        'http://<example.com',
+        'http://example>.com',
+        '<http://example.com',
+        'http://example.com>',
       ],
     });
   });
